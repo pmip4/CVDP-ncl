@@ -7,9 +7,9 @@ load "$CVDP_SCRIPTS/functions.ncl"
 undef("set_fill_mode")
 procedure set_fill_mode(res:logical,x:numeric)
 ; Area-filled contours fail on very fine grids (ARPRAM - ALGORITHM FAILURE, blank panel),
-; e.g. 1280x960, so raster-fill those. Other grids keep the default AreaFill.
+; e.g. 1280x960 and 720x360 (CNRM-CM6-1-HR), so raster-fill those. Other grids keep the default AreaFill.
 begin
-  if (product(dimsizes(x)).gt.500000) then
+  if (product(dimsizes(x)).gt.250000) then
      res@cnFillMode = "RasterFill"
   else
      res@cnFillMode = "AreaFill"
