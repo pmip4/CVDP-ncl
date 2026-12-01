@@ -153,6 +153,11 @@ begin
      if AR6_DEFS then
         monsoon_domain=where(((climo_summer-climo_winter).gt.2.5),climo_summer,climo_summer@_FillValue)
         z->monsoon_domain=set_varAtts(monsoon_domain,"Monsoon domain's rainfall","mm/day","climatology, after IPCC WG1 AR6 Annex V")
+        com_string="climatology between "+climo_yrs(0)+"-"+climo_yrs(1)+"; used to calculate global monsoon domain"
+        z->pr_climo_MJJAS=set_varAtts(climo_MJJAS,"Climatological rainfall during May-Sep","mm/day",com_string)
+        z->pr_climo_ann=set_varAtts(climo_Annual,"Climatological rainfall averaged across the year","mm/day",com_string)
+        com_string=com_string+"; time-wrapped not continuous seasons"
+        z->pr_climo_NDJFM=set_varAtts(climo_NDJFM,"Climatological rainfall during Nov-Mar","mm/day",com_string)
         fixed_dom = .not.ismissing(monsoon_domain)   ; climatological domain, held fixed for the monsoon_rainfixed_* timeseries
         delete([/climo_Annual,climo_MJJAS,climo_NDJFM,climo_summer,climo_winter,monsoon_domain,climo_pr/])
      else
