@@ -991,8 +991,9 @@ begin
         system(IM_COMMAND+" "+fils(gg)+" -density 144 -trim +repage -bordercolor white -border 20 -transparent white "+OUTDIR+"metrics.table_"+gg+"E.gif")  
      end do
      system("rm "+OUTDIR+"table*.png")
+     delete([/resb,resT/])     ; only defined when the table was drawn (nsimE <= 255)
   end if
-  delete([/patcor_rmsE,namesE,nsimE,resb,resT/])
+  delete([/patcor_rmsE,namesE,nsimE/])
 
 ;=====================================================================================================================
 ; Begin individual metrics section
