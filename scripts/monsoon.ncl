@@ -278,18 +278,18 @@ begin
            monsoon_rainfx_ts&TIME = TIME
            varname="monsoon_rainfixed_"+domain_names(reg_i)
            z->$varname$ = set_varAtts(monsoon_rainfx_ts,"rainfall over fixed "+domain_names(reg_i)+" domain","mm/day","averaged over summer for each water year (i.e. Nov-Oct, labelled for end date). After IPCC WG1 AR6 Annex V, within the domain diagnosed from the climatological period, which stays fixed.")
-           if any((/8,7,6,4,1/).eq.reg_i) then
+           if any(obs_mask.eq.domain_numbers(reg_i)) then
               this_obsrain=mask(pr_summer,conform(pr_summer,obs_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
               monsoon_rainobs_ts=wgt_areaave_Wrap(this_obsrain,coswgt,1.0,0)
               monsoon_rainobs_ts!0 = "TIME"
               monsoon_rainobs_ts&TIME = TIME
               varname="monsoon_rainobs_"+domain_names(reg_i)
-              z->$varname$ = set_varAtts(monsoon_rainobs_ts,"rainfall over observed "+domain_names(reg_i)+" domain","mm/day","averaged over summer for each water year (i.e. Nov-Oct, labelled for end date). After IPCC WG1 AR6 Annex V, within the domain diagnosed from the climatological period, which stays fixed.")
+              z->$varname$ = set_varAtts(monsoon_rainobs_ts,"rainfall over observed "+domain_names(reg_i)+" domain","mm/day","averaged over summer for each water year (i.e. Nov-Oct, labelled for end date), within the "+domain_names(reg_i)+" domain of the IPCC WG1 AR6 Atlas (time-invariant, identical for all models)")
               delete([/this_obsrain,monsoon_rainobs_ts/])
            end if
            delete([/this_rain,this_area,this_rainfx,monsoon_area_ts,monsoon_rain_ts,monsoon_rainfx_ts,varname/])
         end do
-        delete(region_mask)
+        delete([/region_mask,obs_mask/])
      else
         ;then loop over the actual monsoon domains. Taking area and averaged rain rate
         do reg_i=0,dimsizes(domain_names)-1
