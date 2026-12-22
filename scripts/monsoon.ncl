@@ -216,6 +216,7 @@ begin
      delete([/nlat_pr,nband,bb,j0,j1/])
      pr_summer=MJJAS
      pr_summer(:,{-90:0},:) = NDJFM(:,{-90:0},:)   ;move from pure calendar years into NH/SH summers
+     MJJAS_minus_NDJFM=MJJAS 
      MJJAS_minus_NDJFM=MJJAS-NDJFM
      intensity=MJJAS ;create holding array
      intensity=MJJAS-NDJFM
