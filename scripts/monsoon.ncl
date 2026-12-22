@@ -79,6 +79,7 @@ begin
      domain_names = AR6_masks@abbrevs
      domain_longnames = AR6_masks@monsoon_names
      domain_numbers = AR6_masks@number
+     season_MJJAS = AR6_masks@season_MJJAS
      obs_masks = a->AR6_obs_monsoons
      delete(a)
   else
@@ -152,6 +153,7 @@ begin
      ;calculate the rain falling during the monsoon (i.e. pr_summer in monsoon domain)
      monsoon_domain=climo_summer
      if AR6_DEFS then
+        region_mask=landsea_mask(AR6_masks,pr&lat,pr&lon)   ;convert the monsoon region masks to this grid
         monsoon_domain=where(((climo_summer-climo_winter).gt.2.5),climo_summer,climo_summer@_FillValue)
         z->monsoon_domain=set_varAtts(monsoon_domain,"Monsoon domain's rainfall","mm/day","climatology, after IPCC WG1 AR6 Annex V")
         com_string="climatology between "+climo_yrs(0)+"-"+climo_yrs(1)+"; used to calculate global monsoon domain"
@@ -159,8 +161,18 @@ begin
         z->pr_climo_ann=set_varAtts(climo_Annual,"Climatological rainfall averaged across the year","mm/day",com_string)
         com_string=com_string+"; time-wrapped not continuous seasons"
         z->pr_climo_NDJFM=set_varAtts(climo_NDJFM,"Climatological rainfall during Nov-Mar","mm/day",com_string)
-        fixed_dom = .not.ismissing(monsoon_domain)   ; climatological domain, held fixed for the monsoon_rainfixed_* timeseries
-        delete([/climo_Annual,climo_MJJAS,climo_NDJFM,climo_summer,climo_winter,monsoon_domain,climo_pr/])
+        fixed_dom_global = .not.ismissing(monsoon_domain)   ; climatological domain, held fixed for the monsoon_rainfixed_* timeseries
+        ; computing the fixed regional domains is tricky as we need them to not abide but an easy seasonal definition.
+        fixed_dom_regional = climo_MJJAS
+        fixed_dom_regional = (/0.0/)
+        do reg_i=0,dimsizes(domain_names)-1
+           if season_MJJAS(reg_i).eq.1 then
+              fixed_dom_regional=where((climo_MJJAS.gt.(climo_NDJFM+2.5)).and.(region_mask.eq.domain_numbers(reg_i)),domain_numbers(reg_i),fixed_dom_regional)
+           else
+              fixed_dom_regional=where((climo_NDJFM.gt.(climo_MJJAS+2.5)).and.(region_mask.eq.domain_numbers(reg_i)),domain_numbers(reg_i),fixed_dom_regional)
+           end if
+        end do
+        delete([/climo_Annual,climo_MJJAS,climo_NDJFM,climo_summer,climo_winter,monsoon_domain,climo_pr,region_mask/])
      else
         climo_intensity=climo_Annual
         climo_intensity=climo_summer-climo_winter
@@ -168,7 +180,7 @@ begin
         z->monsoon_domain=set_varAtts(monsoon_domain,"Monsoon domain's rainfall","mm/day","climatology, after IPCC AR5 Fig 14.1a")
         z->monsoon_intensity=set_varAtts(climo_intensity,"Seasonal rainfall intensity (summer-winter)","mm/day","climatology [used to calculated global monsoon domain]")
         z->monsoon_summer_rainrate=set_varAtts(climo_summer,"Summer (MJJAS) rainfall intensity","mm/day","climatology [used to calculated global monsoon domain]")
-        fixed_dom = .not.ismissing(monsoon_domain)   ; climatological domain, held fixed for the monsoon_rainfixed_* timeseries
+        fixed_dom_global = .not.ismissing(monsoon_domain)   ; climatological domain, held fixed for the monsoon_rainfixed_* timeseries
         delete([/climo_Annual,climo_MJJAS,climo_NDJFM,climo_summer,climo_winter,climo_intensity,monsoon_domain,climo_pr/])
      end if
 
@@ -204,9 +216,10 @@ begin
      delete([/nlat_pr,nband,bb,j0,j1/])
      pr_summer=MJJAS
      pr_summer(:,{-90:0},:) = NDJFM(:,{-90:0},:)   ;move from pure calendar years into NH/SH summers
-     pr_winter=NDJFM
-     pr_winter(:,{-90:0},:) = MJJAS(:,{-90:0},:)
-     intensity=pr_summer-pr_winter
+     MJJAS_minus_NDJFM=MJJAS-NDJFM
+     intensity=MJJAS ;create holding array
+     intensity=MJJAS-NDJFM
+     intensity(:,{-90:0},:) = -MJJAS_minus_NDJFM(:,{-90:0},:)
      ;calculate the rain falling during the monsoon (i.e. pr_summer in monsoon domain)
      monsoonrain=pr_summer
      monsoonarea=pr_ann_jandec
@@ -219,17 +232,17 @@ begin
      end if                                   ;Now I can create timeseries of monsoon area and rainfall every year
      ;summer rainfall within the climatological domain, which stays fixed from year to year
      monsoonrainfx=pr_summer
-     monsoonrainfx=where(conform(pr_summer,fixed_dom,(/1,2/)),pr_summer,pr_summer@_FillValue)
+     monsoonrainfx=where(conform(pr_summer,fixed_dom_global,(/1,2/)),pr_summer,pr_summer@_FillValue)
      ;interannual standard deviation of summer rainfall over the climatological years, within the climatological domain
      ;(water years labelled by end date, so the first year has no SH summer and is missing there)
      cy0 = climo_yrs(0)-syear(ee)
      cy1 = climo_yrs(1)-syear(ee)
      monsoon_rain_stddev=dim_stddev_n_Wrap(pr_summer(cy0:cy1,:,:),0)
-     monsoon_rain_stddev=where(fixed_dom,monsoon_rain_stddev,monsoon_rain_stddev@_FillValue)
+     monsoon_rain_stddev=where(fixed_dom_global,monsoon_rain_stddev,monsoon_rain_stddev@_FillValue)
      monsoon_rain_stddev@time_op_ncl = "Interannual standard deviation of local-summer (NH MJJAS, SH NDJFM) rainfall: "+climo_yrs(0)+"-"+climo_yrs(1)
      z->monsoon_rain_stddev=set_varAtts(monsoon_rain_stddev,"Interannual standard deviation of monsoon summer rainfall","mm/day","over the climatological period, within the climatological monsoon domain")
-     delete([/monsoon_rain_stddev,cy0,cy1,climo_yrs,fixed_dom/])
-     delete([/pr_ann_jandec,Annual,NDJFM,MJJAS,pr_summer,pr_winter,intensity,f_yr,pu_yr/])
+     delete([/monsoon_rain_stddev,cy0,cy1,climo_yrs/])
+     delete([/pr_ann_jandec,Annual,intensity,f_yr,pu_yr/])
 
      ;write out the global monsoon timeseries to file
      TIME=ispan(syear(ee),eyear(ee),1)
@@ -260,9 +273,19 @@ begin
         region_mask=landsea_mask(AR6_masks,pr&lat,pr&lon)   ;convert the monsoon region masks to this grid
         obs_mask=landsea_mask(obs_masks,pr&lat,pr&lon)   ;convert the monsoon region masks to this grid
         do reg_i=0,dimsizes(domain_names)-1
-           this_rain=mask(monsoonrain,conform(monsoonrain,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
-           this_area=mask(monsoonarea,conform(monsoonarea,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
-           this_rainfx=mask(monsoonrainfx,conform(monsoonrainfx,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
+           if season_MJJAS(reg_i).eq.1 then
+              this_rain=where(MJJAS_minus_NDJFM.gt.2.5,MJJAS,MJJAS@_FillValue)
+              this_rain=mask(this_rain,conform(this_rain,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
+              this_rainfx=where(conform(MJJAS,fixed_dom_regional,(/1,2/)).eq.domain_numbers(reg_i),MJJAS,MJJAS@_FillValue)
+              this_area=where(MJJAS_minus_NDJFM.gt.2.5,conform(this_rain,area,(/1,2/)),0)
+              this_area=mask(this_area,conform(this_area,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
+           else
+              this_rain=where(MJJAS_minus_NDJFM.lt.-2.5,NDJFM,NDJFM@_FillValue)
+              this_rain=mask(this_rain,conform(this_rain,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
+              this_rainfx=where(conform(NDJFM,fixed_dom_regional,(/1,2/)).eq.domain_numbers(reg_i),NDJFM,NDJFM@_FillValue)
+              this_area=where(MJJAS_minus_NDJFM.lt.-2.5,conform(this_rain,area,(/1,2/)),0)
+              this_area=mask(this_area,conform(this_area,region_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
+           end if
            monsoon_area_ts=dim_sum_n_Wrap(this_area,(/1,2/))
            monsoon_area_ts!0 = "TIME"
            monsoon_area_ts&TIME = TIME
@@ -279,7 +302,11 @@ begin
            varname="monsoon_rainfixed_"+domain_names(reg_i)
            z->$varname$ = set_varAtts(monsoon_rainfx_ts,"rainfall over fixed "+domain_names(reg_i)+" domain","mm/day","averaged over summer for each water year (i.e. Nov-Oct, labelled for end date). After IPCC WG1 AR6 Annex V, within the domain diagnosed from the climatological period, which stays fixed.")
            if any(obs_mask.eq.domain_numbers(reg_i)) then
-              this_obsrain=mask(pr_summer,conform(pr_summer,obs_mask,(/1,2/)).eq.domain_numbers(reg_i),True)
+              if season_MJJAS(reg_i).eq.1 then
+                 this_obsrain=where(conform(MJJAS,obs_mask,(/1,2/)).eq.domain_numbers(reg_i),MJJAS,MJJAS@_FillValue)
+              else  
+                 this_obsrain=where(conform(NDJFM,obs_mask,(/1,2/)).eq.domain_numbers(reg_i),NDJFM,NDJFM@_FillValue)
+              end if
               monsoon_rainobs_ts=wgt_areaave_Wrap(this_obsrain,coswgt,1.0,0)
               monsoon_rainobs_ts!0 = "TIME"
               monsoon_rainobs_ts&TIME = TIME
@@ -289,7 +316,7 @@ begin
            end if
            delete([/this_rain,this_area,this_rainfx,monsoon_area_ts,monsoon_rain_ts,monsoon_rainfx_ts,varname/])
         end do
-        delete([/region_mask,obs_mask/])
+        delete([/region_mask,obs_mask,fixed_dom_regional/])
      else
         ;then loop over the actual monsoon domains. Taking area and averaged rain rate
         do reg_i=0,dimsizes(domain_names)-1
@@ -339,7 +366,7 @@ begin
            delete([/this_coswgt,this_rain,this_area,this_rainfx,monsoon_area_ts,monsoon_rain_ts,monsoon_rainfx_ts,varname/])
         end do
      end if
-     delete([/pr,coswgt,area,monsoonrain,monsoonarea,monsoonrainfx,z,TIME/])
+     delete([/pr,coswgt,area,monsoonrain,monsoonarea,monsoonrainfx,z,TIME,pr_summer,fixed_dom_global,NDJFM,MJJAS,MJJAS_minus_NDJFM/])
   end do
 
   if (nEM.ge.1) then     ; runstyle 2: create ensemble mean outputs from the member files
